@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dissertation Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif; background: #f5f1e8; color: #1f1d2c; }
+    .display { font-family: 'Fraunces', Georgia, serif; font-optical-sizing: auto; letter-spacing: -0.01em; }
+    .sans { font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; }
+    .input-base { background: transparent; border: none; outline: none; font: inherit; color: inherit; width: 100%; }
+    .input-base:focus { background: rgba(31,29,44,0.04); }
+    .field { background: #fbf8f0; border: 1px solid #e2dccb; border-radius: 6px; padding: 8px 10px; font-size: 14px; color: #1f1d2c; outline: none; transition: border-color 0.15s; font-family: 'Inter', sans-serif; }
+    .field:focus { border-color: #6a3a3a; }
+    select.field { cursor: pointer; }
+    .btn { padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s; font-family: 'Inter', sans-serif; border: none; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary { background: #1f1d2c; color: #f5f1e8; }
+    .btn-primary:hover { background: #2d2b3d; }
+    .btn-ghost { background: transparent; color: #5a5466; border: 1px solid #d8d0bb; }
+    .btn-ghost:hover { background: #ede6d3; }
+    .btn-danger { background: transparent; color: #c66a4f; padding: 4px 6px; border: none; cursor: pointer; }
+    .btn-danger:hover { background: rgba(198,106,79,0.1); }
+    .icon-btn { background: transparent; border: none; cursor: pointer; padding: 6px; border-radius: 4px; color: #5a5466; display: inline-flex; align-items: center; }
+    .icon-btn:hover { background: rgba(31,29,44,0.06); }
+    .card { background: #fbf8f0; border: 1px solid #e2dccb; border-radius: 10px; padding: 20px; }
+    .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; font-family: 'Inter', sans-serif; }
+    .tab { padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 8px; font-family: 'Inter', sans-serif; border: none; background: transparent; color: #5a5466; }
+    .tab:hover { background: rgba(31,29,44,0.05); color: #1f1d2c; }
+    .tab.active { background: #1f1d2c; color: #f5f1e8; }
+    .row-hover:hover { background: rgba(31,29,44,0.02); }
+    textarea.field { resize: vertical; min-height: 60px; font-family: 'Inter', sans-serif; line-height: 1.5; }
+
+    /* Inline icon styles — SVG icons hand-rolled to avoid lucide dependency */
+    .icon { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+
+    /* Loading state */
+    #loading { display: flex; align-items: center; justify-content: center; height: 100vh; flex-direction: column; gap: 12px; }
+    .spinner { width: 28px; height: 28px; border: 3px solid #e2dccb; border-top-color: #6a3a3a; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <div id="loading">
+      <div class="spinner"></div>
+      <div class="sans" style="color: #5a5466; font-size: 13px;">Loading dashboard…</div>
+    </div>
+  </div>
+
+  <!-- React + Babel via CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="text/babel" data-type="module">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    const STORAGE_KEY = 'dissertation:data';
+
+    const DEFAULT_DATA = {
+      meta: { title: 'My MSt Dissertation', subtitle: 'A study in progress', deadline: '' },
+      sections: [
+        { id: 's1', name: 'Introduction', status: 'not_started', wordsCurrent: 0, wordsTarget: 2000, notes: '' },
+        { id: 's2', name: 'Literature Review', status: 'not_started', wordsCurrent: 0, wordsTarget: 4000, notes: '' },
+        { id: 's3', name: 'Methodology', status: 'not_started', wordsCurrent: 0, wordsTarget: 2500, notes: '' },
+        { id: 's4', name: 'Analysis', status: 'not_started', wordsCurrent: 0, wordsTarget: 4000, notes: '' },
+        { id: 's5', name: 'Results & Discussion', status: 'not_started', wordsCurrent: 0, wordsTarget: 3500, notes: '' },
+        { id: 's6', name: 'Conclusion', status: 'not_started', wordsCurrent: 0, wordsTarget: 1500, notes: '' },
+      ],
+      feedback: [], interviews: [], tasks: [],
+    };
+
+    const STATUS_OPTIONS = [
+      { value: 'not_started', label: 'Not started', color: '#9b9282' },
+      { value: 'drafting', label: 'Drafting', color: '#c69749' },
+      { value: 'in_review', label: 'In review', color: '#7a6dba' },
+      { value: 'revising', label: 'Revising', color: '#d27d3f' },
+      { value: 'complete', label: 'Complete', color: '#5d8a5a' },
+    ];
+    const FEEDBACK_STATUS = [
+      { value: 'to_address', label: 'To address', color: '#c66a4f' },
+      { value: 'in_progress', label: 'In progress', color: '#c69749' },
+      { value: 'addressed', label: 'Addressed', color: '#5d8a5a' },
+    ];
+    const INTERVIEW_STATUS = [
+      { value: 'scheduled', label: 'Scheduled', color: '#7a6dba' },
+      { value: 'conducted', label: 'Conducted', color: '#c69749' },
+      { value: 'transcribed', label: 'Transcribed', color: '#d27d3f' },
+      { value: 'coded', label: 'Coded', color: '#4a8a96' },
+      { value: 'analyzed', label: 'Analyzed', color: '#5d8a5a' },
+    ];
+    const PRIORITY_OPTIONS = [
+      { value: 'low', label: 'Low', color: '#9b9282' },
+      { value: 'medium', label: 'Medium', color: '#c69749' },
+      { value: 'high', label: 'High', color: '#c66a4f' },
+    ];
+
+    const uid = () => Math.random().toString(36).slice(2, 10);
+    const getStatusMeta = (list, value) => list.find(s => s.value === value) || list[0];
+
+    // === Inline SVG icons (replacing lucide-react) ===
+    const Icon = ({ children, size = 16, style }) => (
+      <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={style}>
+        {children}
+      </svg>
+    );
+    const Plus = (p) => <Icon {...p}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></Icon>;
+    const Trash2 = (p) => <Icon {...p}><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></Icon>;
+    const Edit3 = (p) => <Icon {...p}><polygon points="14 2 18 6 7 17 3 17 3 13 14 2"/><line x1="3" y1="22" x2="21" y2="22"/></Icon>;
+    const Check = (p) => <Icon {...p}><polyline points="20 6 9 17 4 12"/></Icon>;
+    const Calendar = (p) => <Icon {...p}><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></Icon>;
+    const FileText = (p) => <Icon {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></Icon>;
+    const MessageSquare = (p) => <Icon {...p}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></Icon>;
+    const Users = (p) => <Icon {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></Icon>;
+    const ListTodo = (p) => <Icon {...p}><rect x="3" y="5" width="6" height="6" rx="1"/><path d="M3 17l2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></Icon>;
+    const Download = (p) => <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></Icon>;
+    const Upload = (p) => <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></Icon>;
+    const BookOpen = (p) => <Icon {...p}><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></Icon>;
+    const Quote = (p) => <Icon {...p}><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></Icon>;
+    const ChevronRight = (p) => <Icon {...p}><polyline points="9 18 15 12 9 6"/></Icon>;
+
+    // === Simple SVG bar chart (replacing recharts) ===
+    function WordCountChart({ data }) {
+      const containerRef = useRef(null);
+      const [width, setWidth] = useState(600);
+      useEffect(() => {
+        if (!containerRef.current) return;
+        const ro = new ResizeObserver(entries => {
+          setWidth(entries[0].contentRect.width);
+        });
+        ro.observe(containerRef.current);
+        return () => ro.disconnect();
+      }, []);
+
+      const height = 260;
+      const padding = { top: 10, right: 10, bottom: 60, left: 40 };
+      const innerW = width - padding.left - padding.right;
+      const innerH = height - padding.top - padding.bottom;
+      const maxVal = Math.max(...data.map(d => Math.max(d.current, d.target)), 100);
+      const niceMax = Math.ceil(maxVal / 1000) * 1000;
+      const barGroupWidth = innerW / Math.max(data.length, 1);
+      const barWidth = Math.min(28, barGroupWidth * 0.35);
+      const yTicks = 4;
+
+      const [tooltip, setTooltip] = useState(null);
+
+      return (
+        <div ref={containerRef} style={{ position: 'relative', width: '100%' }}>
+          <svg width={width} height={height} style={{ overflow: 'visible' }}>
+            {/* Y axis ticks */}
+            {Array.from({ length: yTicks + 1 }).map((_, i) => {
+              const val = (niceMax / yTicks) * i;
+              const y = padding.top + innerH - (val / niceMax) * innerH;
+              return (
+                <g key={i}>
+                  <line x1={padding.left} x2={padding.left + innerW} y1={y} y2={y} stroke="#ede6d3" strokeWidth="1" />
+                  <text x={padding.left - 6} y={y + 3} textAnchor="end" fontSize="11" fill="#5a5466" fontFamily="Inter">
+                    {val >= 1000 ? (val / 1000).toFixed(val % 1000 === 0 ? 0 : 1) + 'k' : val}
+                  </text>
+                </g>
+              );
+            })}
+            {/* Bars */}
+            {data.map((d, i) => {
+              const cx = padding.left + barGroupWidth * (i + 0.5);
+              const targetH = (d.target / niceMax) * innerH;
+              const currentH = (d.current / niceMax) * innerH;
+              const targetY = padding.top + innerH - targetH;
+              const currentY = padding.top + innerH - currentH;
+              const gap = 4;
+              return (
+                <g key={i}>
+                  <rect
+                    x={cx - barWidth - gap / 2} y={targetY} width={barWidth} height={targetH}
+                    fill="#ede6d3" rx="3"
+                    onMouseEnter={() => setTooltip({ x: cx, y: targetY, label: 'Target', value: d.target, name: d.name })}
+                    onMouseLeave={() => setTooltip(null)}
+                  />
+                  <rect
+                    x={cx + gap / 2} y={currentY} width={barWidth} height={currentH}
+                    fill={d.color} rx="3"
+                    onMouseEnter={() => setTooltip({ x: cx, y: currentY, label: 'Written', value: d.current, name: d.name })}
+                    onMouseLeave={() => setTooltip(null)}
+                  />
+                  <text
+                    x={cx} y={padding.top + innerH + 18}
+                    textAnchor="end" fontSize="11" fill="#5a5466" fontFamily="Inter"
+                    transform={`rotate(-20, ${cx}, ${padding.top + innerH + 18})`}
+                  >{d.name}</text>
+                </g>
+              );
+            })}
+          </svg>
+          {tooltip && (
+            <div style={{ position: 'absolute', left: tooltip.x + 8, top: tooltip.y - 8, background: '#fbf8f0', border: '1px solid #e2dccb', borderRadius: 6, padding: '6px 10px', fontSize: 12, fontFamily: 'Inter', pointerEvents: 'none', whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+              <div style={{ fontWeight: 600 }}>{tooltip.name}</div>
+              <div style={{ color: '#5a5466' }}>{tooltip.label}: {tooltip.value.toLocaleString()} words</div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function loadInitial() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return { ...DEFAULT_DATA, ...JSON.parse(raw) };
+      } catch (e) { /* fall through */ }
+      return DEFAULT_DATA;
+    }
+
+    function DissertationDashboard() {
+      const [data, setData] = useState(loadInitial);
+      const [activeTab, setActiveTab] = useState('overview');
+      const [editingTitle, setEditingTitle] = useState(false);
+
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) { console.error('Save failed:', e); }
+      }, [data]);
+
+      const stats = useMemo(() => {
+        const totalCurrent = data.sections.reduce((s, sec) => s + (Number(sec.wordsCurrent) || 0), 0);
+        const totalTarget = data.sections.reduce((s, sec) => s + (Number(sec.wordsTarget) || 0), 0);
+        const overallPct = totalTarget > 0 ? Math.min(100, Math.round((totalCurrent / totalTarget) * 100)) : 0;
+        let daysToDeadline = null;
+        if (data.meta.deadline) {
+          const d = new Date(data.meta.deadline);
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          daysToDeadline = Math.ceil((d - today) / (1000 * 60 * 60 * 24));
+        }
+        const openFeedback = data.feedback.filter(f => f.status !== 'addressed').length;
+        const openTasks = data.tasks.filter(t => !t.done).length;
+        const completedSections = data.sections.filter(s => s.status === 'complete').length;
+        return { totalCurrent, totalTarget, overallPct, daysToDeadline, openFeedback, openTasks, completedSections };
+      }, [data]);
+
+      const updateSection = (id, patch) => setData(d => ({ ...d, sections: d.sections.map(s => s.id === id ? { ...s, ...patch } : s) }));
+      const addSection = () => setData(d => ({ ...d, sections: [...d.sections, { id: uid(), name: 'New Section', status: 'not_started', wordsCurrent: 0, wordsTarget: 2000, notes: '' }] }));
+      const deleteSection = (id) => { if (confirm('Delete this section?')) setData(d => ({ ...d, sections: d.sections.filter(s => s.id !== id) })); };
+
+      const addFeedback = () => setData(d => ({ ...d, feedback: [{ id: uid(), date: new Date().toISOString().slice(0, 10), from: '', sectionId: d.sections[0]?.id || '', summary: '', actionItems: '', status: 'to_address' }, ...d.feedback] }));
+      const updateFeedback = (id, patch) => setData(d => ({ ...d, feedback: d.feedback.map(f => f.id === id ? { ...f, ...patch } : f) }));
+      const deleteFeedback = (id) => { if (confirm('Delete this feedback entry?')) setData(d => ({ ...d, feedback: d.feedback.filter(f => f.id !== id) })); };
+
+      const addInterview = () => setData(d => ({ ...d, interviews: [{ id: uid(), participantId: `P${d.interviews.length + 1}`, date: new Date().toISOString().slice(0, 10), duration: '', status: 'scheduled', notes: '' }, ...d.interviews] }));
+      const updateInterview = (id, patch) => setData(d => ({ ...d, interviews: d.interviews.map(i => i.id === id ? { ...i, ...patch } : i) }));
+      const deleteInterview = (id) => { if (confirm('Delete this interview?')) setData(d => ({ ...d, interviews: d.interviews.filter(i => i.id !== id) })); };
+
+      const addTask = () => setData(d => ({ ...d, tasks: [{ id: uid(), title: '', priority: 'medium', dueDate: '', sectionId: '', done: false }, ...d.tasks] }));
+      const updateTask = (id, patch) => setData(d => ({ ...d, tasks: d.tasks.map(t => t.id === id ? { ...t, ...patch } : t) }));
+      const deleteTask = (id) => setData(d => ({ ...d, tasks: d.tasks.filter(t => t.id !== id) }));
+
+      const exportData = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `dissertation-data-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click(); URL.revokeObjectURL(url);
+      };
+      const importData = (e) => {
+        const file = e.target.files?.[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (confirm('Replace all current data with imported data?')) setData({ ...DEFAULT_DATA, ...parsed });
+          } catch { alert('Invalid file'); }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      };
+      const resetAll = () => { if (confirm('This will erase ALL data and reset to defaults. Continue?')) setData(DEFAULT_DATA); };
+      const sectionNameById = (id) => data.sections.find(s => s.id === id)?.name || '—';
+
+      return (
+        <div style={{ minHeight: '100vh', background: '#f5f1e8', color: '#1f1d2c' }}>
+          <header style={{ borderBottom: '1px solid #e2dccb', padding: '24px 32px', background: '#fbf8f0' }}>
+            <div style={{ maxWidth: 1280, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 24, flexWrap: 'wrap' }}>
+              <div style={{ flex: 1, minWidth: 280 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                  <BookOpen size={18} style={{ color: '#6a3a3a' }} />
+                  <span className="sans" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#6a3a3a' }}>MSt Dissertation Dashboard</span>
+                </div>
+                {editingTitle ? (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input className="field display" style={{ fontSize: 32, fontWeight: 600, padding: '4px 8px' }} value={data.meta.title} onChange={(e) => setData(d => ({ ...d, meta: { ...d.meta, title: e.target.value } }))} autoFocus />
+                    <button className="icon-btn" onClick={() => setEditingTitle(false)}><Check size={18} /></button>
+                  </div>
+                ) : (
+                  <h1 className="display" style={{ fontSize: 36, fontWeight: 600, margin: '0 0 4px 0', lineHeight: 1.1, cursor: 'pointer' }} onClick={() => setEditingTitle(true)} title="Click to edit">
+                    {data.meta.title} <Edit3 size={16} style={{ color: '#9b9282', verticalAlign: 'middle', marginLeft: 4 }} />
+                  </h1>
+                )}
+                <input className="input-base sans" style={{ fontSize: 14, color: '#5a5466', fontStyle: 'italic', marginTop: 2 }} value={data.meta.subtitle} placeholder="Subtitle or working thesis…" onChange={(e) => setData(d => ({ ...d, meta: { ...d.meta, subtitle: e.target.value } }))} />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Calendar size={14} style={{ color: '#5a5466' }} />
+                  <span className="sans" style={{ fontSize: 12, color: '#5a5466' }}>Submission</span>
+                  <input type="date" className="field sans" style={{ fontSize: 13 }} value={data.meta.deadline} onChange={(e) => setData(d => ({ ...d, meta: { ...d.meta, deadline: e.target.value } }))} />
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button className="btn btn-ghost" onClick={exportData}><Download size={13} /> Export</button>
+                  <label className="btn btn-ghost" style={{ cursor: 'pointer' }}>
+                    <Upload size={13} /> Import
+                    <input type="file" accept="application/json" onChange={importData} style={{ display: 'none' }} />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <div style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 32px 0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
+              <StatCard label="Overall progress" value={`${stats.overallPct}%`} sub={`${stats.totalCurrent.toLocaleString()} / ${stats.totalTarget.toLocaleString()} words`} accent="#6a3a3a" />
+              <StatCard label="Sections complete" value={`${stats.completedSections}/${data.sections.length}`} sub="chapters finalised" accent="#5d8a5a" />
+              <StatCard label="Open feedback" value={stats.openFeedback} sub="items to address" accent="#c66a4f" />
+              <StatCard label="Open tasks" value={stats.openTasks} sub="on the to-do list" accent="#c69749" />
+              <StatCard label="Days to deadline" value={stats.daysToDeadline === null ? '—' : stats.daysToDeadline} sub={data.meta.deadline ? new Date(data.meta.deadline).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'set a date'} accent={stats.daysToDeadline !== null && stats.daysToDeadline < 30 ? '#c66a4f' : '#1f1d2c'} />
+            </div>
+          </div>
+
+          <nav style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 32px 0', display: 'flex', gap: 4, flexWrap: 'wrap', borderBottom: '1px solid #e2dccb' }}>
+            <TabBtn id="overview" active={activeTab} setActive={setActiveTab} icon={<FileText size={15} />}>Overview</TabBtn>
+            <TabBtn id="sections" active={activeTab} setActive={setActiveTab} icon={<BookOpen size={15} />}>Sections</TabBtn>
+            <TabBtn id="feedback" active={activeTab} setActive={setActiveTab} icon={<MessageSquare size={15} />} count={stats.openFeedback}>Feedback</TabBtn>
+            <TabBtn id="interviews" active={activeTab} setActive={setActiveTab} icon={<Users size={15} />} count={data.interviews.length}>Interviews</TabBtn>
+            <TabBtn id="tasks" active={activeTab} setActive={setActiveTab} icon={<ListTodo size={15} />} count={stats.openTasks}>Tasks</TabBtn>
+          </nav>
+
+          <main style={{ maxWidth: 1280, margin: '0 auto', padding: '24px 32px 80px' }}>
+            {activeTab === 'overview' && <Overview data={data} stats={stats} setActiveTab={setActiveTab} sectionNameById={sectionNameById} />}
+            {activeTab === 'sections' && <SectionsPanel data={data} updateSection={updateSection} addSection={addSection} deleteSection={deleteSection} />}
+            {activeTab === 'feedback' && <FeedbackPanel data={data} addFeedback={addFeedback} updateFeedback={updateFeedback} deleteFeedback={deleteFeedback} />}
+            {activeTab === 'interviews' && <InterviewsPanel data={data} addInterview={addInterview} updateInterview={updateInterview} deleteInterview={deleteInterview} />}
+            {activeTab === 'tasks' && <TasksPanel data={data} addTask={addTask} updateTask={updateTask} deleteTask={deleteTask} sectionNameById={sectionNameById} />}
+            <div style={{ marginTop: 60, textAlign: 'center', color: '#9b9282', fontSize: 12 }} className="sans">
+              Data is saved automatically to this browser. <button onClick={resetAll} style={{ background: 'none', border: 'none', color: '#c66a4f', textDecoration: 'underline', cursor: 'pointer', fontSize: 12 }}>Reset everything</button>
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    function StatCard({ label, value, sub, accent }) {
+      return (
+        <div className="card" style={{ padding: 18 }}>
+          <div className="sans" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#5a5466', marginBottom: 6 }}>{label}</div>
+          <div className="display" style={{ fontSize: 32, fontWeight: 600, color: accent, lineHeight: 1, marginBottom: 4 }}>{value}</div>
+          <div className="sans" style={{ fontSize: 12, color: '#9b9282' }}>{sub}</div>
+        </div>
+      );
+    }
+
+    function TabBtn({ id, active, setActive, children, icon, count }) {
+      return (
+        <button className={`tab ${active === id ? 'active' : ''}`} onClick={() => setActive(id)}>
+          {icon}{children}
+          {count !== undefined && count > 0 && (
+            <span style={{ background: active === id ? 'rgba(245,241,232,0.2)' : '#e2dccb', color: active === id ? '#f5f1e8' : '#5a5466', padding: '1px 7px', borderRadius: 999, fontSize: 11, fontWeight: 600 }}>{count}</span>
+          )}
+        </button>
+      );
+    }
+
+    function Overview({ data, stats, setActiveTab, sectionNameById }) {
+      const chartData = data.sections.map(s => {
+        const meta = getStatusMeta(STATUS_OPTIONS, s.status);
+        return { name: s.name.length > 16 ? s.name.slice(0, 14) + '…' : s.name, current: Number(s.wordsCurrent) || 0, target: Number(s.wordsTarget) || 0, color: meta.color };
+      });
+      const recentFeedback = data.feedback.slice(0, 3);
+      const upcomingTasks = [...data.tasks].filter(t => !t.done).sort((a, b) => {
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return a.dueDate.localeCompare(b.dueDate);
+      }).slice(0, 5);
+
+      return (
+        <div style={{ marginTop: 24 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 20 }}>
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                <h2 className="display" style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>Word count by section</h2>
+                <button className="btn btn-ghost" onClick={() => setActiveTab('sections')}>Manage sections <ChevronRight size={13} /></button>
+              </div>
+              <WordCountChart data={chartData} />
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 className="display" style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>Recent feedback</h2>
+                <button className="btn btn-ghost" style={{ padding: '4px 8px' }} onClick={() => setActiveTab('feedback')}><ChevronRight size={14} /></button>
+              </div>
+              {recentFeedback.length === 0 ? (
+                <p className="sans" style={{ color: '#9b9282', fontSize: 14, fontStyle: 'italic' }}>No feedback logged yet.</p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {recentFeedback.map(f => {
+                    const status = getStatusMeta(FEEDBACK_STATUS, f.status);
+                    return (
+                      <div key={f.id} style={{ borderLeft: `3px solid ${status.color}`, paddingLeft: 12 }}>
+                        <div className="sans" style={{ fontSize: 11, color: '#9b9282', marginBottom: 2 }}>{f.date} · {f.from || 'anon'} · {sectionNameById(f.sectionId)}</div>
+                        <div className="sans" style={{ fontSize: 13, color: '#1f1d2c', lineHeight: 1.4 }}>{f.summary || <em style={{ color: '#9b9282' }}>No summary</em>}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, marginTop: 20 }}>
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 className="display" style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>Up next</h2>
+                <button className="btn btn-ghost" style={{ padding: '4px 8px' }} onClick={() => setActiveTab('tasks')}><ChevronRight size={14} /></button>
+              </div>
+              {upcomingTasks.length === 0 ? (
+                <p className="sans" style={{ color: '#9b9282', fontSize: 14, fontStyle: 'italic' }}>No open tasks. Add some to get going.</p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {upcomingTasks.map(t => {
+                    const p = getStatusMeta(PRIORITY_OPTIONS, t.priority);
+                    return (
+                      <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid #ede6d3' }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: p.color, flexShrink: 0 }} />
+                        <span className="sans" style={{ fontSize: 14, flex: 1 }}>{t.title || <em style={{ color: '#9b9282' }}>Untitled task</em>}</span>
+                        {t.dueDate && <span className="sans" style={{ fontSize: 12, color: '#5a5466' }}>{new Date(t.dueDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <h2 className="display" style={{ fontSize: 20, fontWeight: 600, margin: 0 }}>Interview pipeline</h2>
+                <button className="btn btn-ghost" style={{ padding: '4px 8px' }} onClick={() => setActiveTab('interviews')}><ChevronRight size={14} /></button>
+              </div>
+              {data.interviews.length === 0 ? (
+                <p className="sans" style={{ color: '#9b9282', fontSize: 14, fontStyle: 'italic' }}>No interviews logged yet.</p>
+              ) : (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {INTERVIEW_STATUS.map(st => {
+                    const count = data.interviews.filter(i => i.status === st.value).length;
+                    return (
+                      <div key={st.value} style={{ background: '#f5f1e8', borderRadius: 8, padding: '10px 14px', minWidth: 90 }}>
+                        <div className="display" style={{ fontSize: 22, fontWeight: 600, color: st.color, lineHeight: 1 }}>{count}</div>
+                        <div className="sans" style={{ fontSize: 11, color: '#5a5466', marginTop: 4 }}>{st.label}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function SectionsPanel({ data, updateSection, addSection, deleteSection }) {
+      return (
+        <div style={{ marginTop: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <div>
+              <h2 className="display" style={{ fontSize: 24, fontWeight: 600, margin: 0 }}>Dissertation sections</h2>
+              <p className="sans" style={{ fontSize: 14, color: '#5a5466', margin: '4px 0 0' }}>Track word count, status, and notes for each chapter.</p>
+            </div>
+            <button className="btn btn-primary" onClick={addSection}><Plus size={14} /> Add section</button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 16 }}>
+            {data.sections.map(s => <SectionCard key={s.id} section={s} updateSection={updateSection} deleteSection={deleteSection} />)}
+          </div>
+        </div>
+      );
+    }
+
+    function SectionCard({ section, updateSection, deleteSection }) {
+      const pct = section.wordsTarget > 0 ? Math.min(100, Math.round((section.wordsCurrent / section.wordsTarget) * 100)) : 0;
+      const status = getStatusMeta(STATUS_OPTIONS, section.status);
+      return (
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+            <input className="input-base display" style={{ fontSize: 20, fontWeight: 600 }} value={section.name} onChange={(e) => updateSection(section.id, { name: e.target.value })} />
+            <button className="btn-danger icon-btn" onClick={() => deleteSection(section.id)}><Trash2 size={14} /></button>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <select className="field sans" style={{ flex: 1 }} value={section.status} onChange={(e) => updateSection(section.id, { status: e.target.value })}>
+              {STATUS_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+            </select>
+            <span className="pill" style={{ background: status.color + '22', color: status.color }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: status.color }} />{status.label}
+            </span>
+          </div>
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+                <input type="number" className="field sans" style={{ width: 80, fontWeight: 600 }} value={section.wordsCurrent} onChange={(e) => updateSection(section.id, { wordsCurrent: Number(e.target.value) || 0 })} />
+                <span className="sans" style={{ color: '#5a5466', fontSize: 13 }}>/</span>
+                <input type="number" className="field sans" style={{ width: 80 }} value={section.wordsTarget} onChange={(e) => updateSection(section.id, { wordsTarget: Number(e.target.value) || 0 })} />
+                <span className="sans" style={{ color: '#5a5466', fontSize: 12 }}>words</span>
+              </div>
+              <span className="display" style={{ fontSize: 18, fontWeight: 600, color: status.color }}>{pct}%</span>
+            </div>
+            <div style={{ height: 8, background: '#ede6d3', borderRadius: 999, overflow: 'hidden' }}>
+              <div style={{ height: '100%', width: `${pct}%`, background: status.color, transition: 'width 0.3s' }} />
+            </div>
+          </div>
+          <textarea className="field sans" placeholder="Notes, key arguments, things to remember…" value={section.notes} onChange={(e) => updateSection(section.id, { notes: e.target.value })} />
+        </div>
+      );
+    }
+
+    function FeedbackPanel({ data, addFeedback, updateFeedback, deleteFeedback }) {
+      return (
+        <div style={{ marginTop: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <div>
+              <h2 className="display" style={{ fontSize: 24, fontWeight: 600, margin: 0 }}>Feedback log</h2>
+              <p className="sans" style={{ fontSize: 14, color: '#5a5466', margin: '4px 0 0' }}>Capture every piece of feedback — from supervisors, peers, examiners.</p>
+            </div>
+            <button className="btn btn-primary" onClick={addFeedback}><Plus size={14} /> Add feedback</button>
+          </div>
+          {data.feedback.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: 60 }}>
+              <Quote size={32} style={{ color: '#d8d0bb', margin: '0 auto 12px' }} />
+              <p className="sans" style={{ color: '#5a5466', fontSize: 14 }}>No feedback yet. Log a note from your supervisor or peers to get started.</p>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {data.feedback.map(f => <FeedbackCard key={f.id} feedback={f} sections={data.sections} updateFeedback={updateFeedback} deleteFeedback={deleteFeedback} />)}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function FeedbackCard({ feedback, sections, updateFeedback, deleteFeedback }) {
+      const status = getStatusMeta(FEEDBACK_STATUS, feedback.status);
+      return (
+        <div className="card" style={{ borderLeft: `4px solid ${status.color}` }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 12 }}>
+            <div><Label>Date</Label><input type="date" className="field sans" value={feedback.date} onChange={(e) => updateFeedback(feedback.id, { date: e.target.value })} /></div>
+            <div><Label>From</Label><input className="field sans" placeholder="Supervisor name…" value={feedback.from} onChange={(e) => updateFeedback(feedback.id, { from: e.target.value })} /></div>
+            <div><Label>Section</Label>
+              <select className="field sans" value={feedback.sectionId} onChange={(e) => updateFeedback(feedback.id, { sectionId: e.target.value })}>
+                <option value="">— general —</option>
+                {sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div><Label>Status</Label>
+              <select className="field sans" value={feedback.status} onChange={(e) => updateFeedback(feedback.id, { status: e.target.value })}>
+                {FEEDBACK_STATUS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+              </select>
+            </div>
+          </div>
+          <div style={{ marginBottom: 10 }}><Label>Summary</Label><textarea className="field sans" placeholder="What did they say?" value={feedback.summary} onChange={(e) => updateFeedback(feedback.id, { summary: e.target.value })} /></div>
+          <div><Label>Action items</Label><textarea className="field sans" placeholder="What needs to change?" value={feedback.actionItems} onChange={(e) => updateFeedback(feedback.id, { actionItems: e.target.value })} /></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+            <button className="btn-danger icon-btn" onClick={() => deleteFeedback(feedback.id)}><Trash2 size={14} /></button>
+          </div>
+        </div>
+      );
+    }
+
+    function InterviewsPanel({ data, addInterview, updateInterview, deleteInterview }) {
+      return (
+        <div style={{ marginTop: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <div>
+              <h2 className="display" style={{ fontSize: 24, fontWeight: 600, margin: 0 }}>Interviews</h2>
+              <p className="sans" style={{ fontSize: 14, color: '#5a5466', margin: '4px 0 0' }}>Track participants through scheduled → conducted → transcribed → coded → analysed.</p>
+            </div>
+            <button className="btn btn-primary" onClick={addInterview}><Plus size={14} /> Add interview</button>
+          </div>
+          {data.interviews.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center', padding: 60 }}>
+              <Users size={32} style={{ color: '#d8d0bb', margin: '0 auto 12px' }} />
+              <p className="sans" style={{ color: '#5a5466', fontSize: 14 }}>No interviews logged yet.</p>
+            </div>
+          ) : (
+            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'Inter', minWidth: 720 }}>
+                <thead>
+                  <tr style={{ background: '#ede6d3', textAlign: 'left' }}>
+                    <Th>Participant</Th><Th>Date</Th><Th>Duration</Th><Th>Status</Th><Th style={{ width: '40%' }}>Notes</Th><Th></Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.interviews.map(i => {
+                    const status = getStatusMeta(INTERVIEW_STATUS, i.status);
+                    return (
+                      <tr key={i.id} className="row-hover" style={{ borderBottom: '1px solid #ede6d3' }}>
+                        <Td><input className="input-base sans" style={{ fontWeight: 600 }} value={i.participantId} onChange={(e) => updateInterview(i.id, { participantId: e.target.value })} /></Td>
+                        <Td><input type="date" className="input-base sans" style={{ fontSize: 13 }} value={i.date} onChange={(e) => updateInterview(i.id, { date: e.target.value })} /></Td>
+                        <Td><input className="input-base sans" placeholder="e.g. 45 min" value={i.duration} onChange={(e) => updateInterview(i.id, { duration: e.target.value })} /></Td>
+                        <Td>
+                          <select className="input-base sans" style={{ color: status.color, fontWeight: 600, fontSize: 12 }} value={i.status} onChange={(e) => updateInterview(i.id, { status: e.target.value })}>
+                            {INTERVIEW_STATUS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                          </select>
+                        </Td>
+                        <Td><input className="input-base sans" placeholder="Themes, quotes, follow-ups…" value={i.notes} onChange={(e) => updateInterview(i.id, { notes: e.target.value })} /></Td>
+                        <Td><button className="btn-danger icon-btn" onClick={() => deleteInterview(i.id)}><Trash2 size={13} /></button></Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function TasksPanel({ data, addTask, updateTask, deleteTask }) {
+      const open = data.tasks.filter(t => !t.done);
+      const done = data.tasks.filter(t => t.done);
+      return (
+        <div style={{ marginTop: 24 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+            <div>
+              <h2 className="display" style={{ fontSize: 24, fontWeight: 600, margin: 0 }}>Tasks</h2>
+              <p className="sans" style={{ fontSize: 14, color: '#5a5466', margin: '4px 0 0' }}>Action items, deadlines, follow-ups.</p>
+            </div>
+            <button className="btn btn-primary" onClick={addTask}><Plus size={14} /> Add task</button>
+          </div>
+          <div className="card" style={{ padding: 0 }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid #ede6d3', background: '#f5f1e8' }}>
+              <span className="sans" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#5a5466' }}>Open · {open.length}</span>
+            </div>
+            {open.length === 0 ? (
+              <div style={{ padding: 32, textAlign: 'center' }} className="sans"><span style={{ color: '#9b9282', fontStyle: 'italic' }}>Nothing on the list. Add a task to get going.</span></div>
+            ) : open.map(t => <TaskRow key={t.id} task={t} sections={data.sections} updateTask={updateTask} deleteTask={deleteTask} />)}
+          </div>
+          {done.length > 0 && (
+            <div className="card" style={{ padding: 0, marginTop: 16 }}>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid #ede6d3', background: '#f5f1e8' }}>
+                <span className="sans" style={{ fontSize: 12, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#5a5466' }}>Done · {done.length}</span>
+              </div>
+              {done.map(t => <TaskRow key={t.id} task={t} sections={data.sections} updateTask={updateTask} deleteTask={deleteTask} />)}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function TaskRow({ task, sections, updateTask, deleteTask }) {
+      const priority = getStatusMeta(PRIORITY_OPTIONS, task.priority);
+      return (
+        <div className="row-hover" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderBottom: '1px solid #ede6d3', flexWrap: 'wrap' }}>
+          <input type="checkbox" checked={task.done} onChange={(e) => updateTask(task.id, { done: e.target.checked })} style={{ width: 18, height: 18, accentColor: '#5d8a5a', cursor: 'pointer' }} />
+          <input className="input-base sans" style={{ flex: 2, minWidth: 200, fontSize: 14, fontWeight: 500, textDecoration: task.done ? 'line-through' : 'none', color: task.done ? '#9b9282' : '#1f1d2c' }} placeholder="What needs doing?" value={task.title} onChange={(e) => updateTask(task.id, { title: e.target.value })} />
+          <select className="input-base sans" style={{ width: 100, color: priority.color, fontWeight: 600, fontSize: 12 }} value={task.priority} onChange={(e) => updateTask(task.id, { priority: e.target.value })}>
+            {PRIORITY_OPTIONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          </select>
+          <select className="input-base sans" style={{ width: 140, fontSize: 13, color: '#5a5466' }} value={task.sectionId} onChange={(e) => updateTask(task.id, { sectionId: e.target.value })}>
+            <option value="">— no section —</option>
+            {sections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <input type="date" className="input-base sans" style={{ width: 130, fontSize: 13 }} value={task.dueDate} onChange={(e) => updateTask(task.id, { dueDate: e.target.value })} />
+          <button className="btn-danger icon-btn" onClick={() => deleteTask(task.id)}><Trash2 size={13} /></button>
+        </div>
+      );
+    }
+
+    function Label({ children }) {
+      return <div className="sans" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#5a5466', marginBottom: 4 }}>{children}</div>;
+    }
+    function Th({ children, style }) {
+      return <th style={{ padding: '12px 16px', fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#5a5466', ...style }}>{children}</th>;
+    }
+    function Td({ children }) {
+      return <td style={{ padding: '10px 16px', fontSize: 14 }}>{children}</td>;
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<DissertationDashboard />);
+  </script>
+</body>
+</html>
